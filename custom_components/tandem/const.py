@@ -15,6 +15,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 # Config-entry data keys.
 SCAN_INTERVAL = "scan_interval"
+CONF_SITE_CHANGE_FROM_CARTRIDGE = "site_change_from_cartridge"
 CONF_EMAIL = "tandem_email"
 CONF_PASSWORD = "tandem_password"
 CONF_REGION = "tandem_region"

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - develop
 
+### Added
+- **Option to count a cartridge change as a site change.** Off by default. Cannula fills (event 61)
+  do arrive from Tandem Source (seen on an EU t:slim X2, Control-IQ), but only when the pump's Fill
+  Cannula step is used, so *Last site change* misses a site changed without it and keeps showing the
+  one before. For people who always change both together, a cartridge fill with a tubing fill within
+  an hour now also counts, if they turn it on under Reconfigure. A new `source` attribute on the
+  sensor says what the time came from.
+
 ### Fixed
 - **Last site change no longer guesses from cartridge changes.** Tandem Source doesn't report
   cannula fills, so the sensor fell back to the last cartridge change, which is wrong whenever a

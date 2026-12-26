@@ -9,6 +9,7 @@ import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.tandem.const import DOMAIN
 
@@ -50,6 +51,7 @@ class TestUserStep:
         assert result["data"]["tandem_email"] == "user@test.com"
         assert result["data"]["tandem_region"] == "EU"
         assert result["data"]["scan_interval"] == 300
+        assert result["data"]["site_change_from_cartridge"] is False
 
     async def test_user_step_invalid_auth(self, hass: HomeAssistant):
         """Invalid credentials surface an invalid_auth error on the form."""
@@ -93,6 +95,32 @@ class TestUserStep:
 
         assert result["type"] == FlowResultType.FORM
         assert result["errors"] == {"base": "unknown"}
+
+
+class TestReconfigureStep:
+    """Tests for changing the settings of an existing entry."""
+
+    async def test_turns_on_site_change_from_cartridge(self, hass: HomeAssistant):
+        """An entry from before the option starts with it off; turning it on keeps the credentials."""
+        entry = MockConfigEntry(domain=DOMAIN, data={"platform_type": "tandem", **_CREDS})
+        entry.add_to_hass(hass)
+
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["type"] == FlowResultType.FORM
+        assert result["data_schema"]({"scan_interval": 300})["site_change_from_cartridge"] is False
+
+        with (
+            patch("custom_components.tandem.config_flow.validate_tandem_input", new_callable=AsyncMock),
+            patch("custom_components.tandem.async_setup_entry", return_value=True),
+        ):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], user_input={"scan_interval": 300, "site_change_from_cartridge": True}
+            )
+            await hass.async_block_till_done()
+
+        assert result["type"] == FlowResultType.ABORT
+        assert result["reason"] == "reconfigure_successful"
+        assert entry.data == {"platform_type": "tandem", **_CREDS, "site_change_from_cartridge": True}
 
 
 class TestValidateTandemInput:

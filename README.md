@@ -114,7 +114,7 @@ using your existing Tandem Source account. No extra hardware required.
 | Cartridge insulin | Remaining insulin (units) |
 | Last cartridge fill amount | Fill volume from API (units) |
 | Last cartridge change | Timestamp of last cartridge fill |
-| Last site change | Timestamp of a cannula fill; unavailable when Tandem Source doesn't report one (it currently never does) |
+| Last site change | Timestamp of the last cannula fill. Optionally also counts a cartridge change, see [Site changes](#site-changes) |
 | Last tubing change | Timestamp of last tubing prime |
 | CGM sensor type | G6 / G7 / Libre 2 / None |
 
@@ -193,6 +193,22 @@ New data appears in Home Assistant within minutes of each upload.
 > Battery optimisation on Android or Low Power Mode on iOS will delay or stop uploads.
 > This is the most common cause of stale readings.
 > [Fix it now →](TROUBLESHOOTING.md#mobile-app-settings)
+
+---
+
+## Site changes
+
+*Last site change* shows the pump's last cannula fill. The pump logs one only when you use its Fill
+Cannula step, so a site changed without that step is missed, and the sensor keeps showing the one before.
+
+If you always change the infusion site together with the cartridge, open the integration's
+**Reconfigure** and turn on **Count a cartridge change as a site change**. A cartridge fill with a
+tubing fill within an hour then counts too, and the sensor shows whichever change is later. Leave it
+off (the default) if you ever change a cartridge without changing the site: the pump logs both the
+same way.
+
+The sensor's `source` attribute says what the time came from: `cannula_fill` or
+`cartridge_and_tubing_fill`.
 
 ---
 

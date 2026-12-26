@@ -82,6 +82,7 @@ from .const import (
     CGM_ALGORITHM_STATE_MAP_G7,
     CGM_ALGORITHM_STATES_SESSION_STOPPED_G7,
     CGM_SESSION_REASON_MAP,
+    CONF_SITE_CHANGE_FROM_CARTRIDGE,
     DEXCOM_REPLACEMENT_THRESHOLD_DAYS,
     CGM_GLUCOSE_MGDL_MAX,
     CGM_GLUCOSE_MGDL_MIN,
@@ -180,6 +181,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# A cartridge fill and a tubing fill this close together are one load of the pump.
+_SITE_CHANGE_PAIR_WINDOW = timedelta(hours=1)
 _CGM_SESSION_TIME_SENTINEL = 0xFFFFFFFF  # uint32 max — "no valid time" marker
 
 # History fetch windows (days). The first refresh runs while Home Assistant is
@@ -386,6 +389,33 @@ def _merge_carb_entries(
         )
     out.sort(key=lambda c: c["timestamp"])
     return out
+
+
+def _last_site_change(
+    cannula_fills: list[dict[str, Any]],
+    cartridge_fills: list[dict[str, Any]],
+    tubing_fills: list[dict[str, Any]],
+    *,
+    infer: bool,
+) -> tuple[datetime, str] | None:
+    """The latest infusion site change (naive pump-local time) and what it was read from.
+
+    A cannula fill (61) always counts. The pump logs one only when its Fill Cannula step
+    is used, so a site can be changed without it. With ``infer`` a cartridge fill (33) with
+    a tubing fill (63) within ``_SITE_CHANGE_PAIR_WINDOW`` counts as well, timed at the
+    later of the two. The tubing fill shows the load was finished; it does not prove that
+    the site was changed, which is why this is the user's choice.
+    """
+    changes = [(e["timestamp"], "cannula_fill") for e in cannula_fills]
+    if infer:
+        changes += [
+            (max(cartridge["timestamp"], tubing["timestamp"]), "cartridge_and_tubing_fill")
+            for cartridge in cartridge_fills
+            for tubing in tubing_fills
+            if abs(tubing["timestamp"] - cartridge["timestamp"]) <= _SITE_CHANGE_PAIR_WINDOW
+        ]
+    # On a tie the cannula fill, listed first, is the better evidence and wins.
+    return max(changes, key=lambda change: change[0], default=None)
 
 
 def _cgm_session_anchors(cgm_session_events: list[dict[str, Any]], tz: ZoneInfo) -> list[dict[str, Any]]:
@@ -1555,11 +1585,13 @@ class TandemCoordinator(DataUpdateCoordinator):
             data[TANDEM_SENSOR_KEY_ESTIMATED_INSULIN_REMAINING] = UNAVAILABLE
 
         # ── Site change ───────────────────────────────────────────────
-        # Only a real cannula fill (event 61) counts. Tandem Source has not been seen
-        # to send it, and a cartridge change is not a site change (users skip site
-        # changes), so without event 61 this stays unavailable rather than guessing (#111).
-        if cannula_fills:
-            data[TANDEM_SENSOR_KEY_LAST_SITE_CHANGE] = cannula_fills[-1]["timestamp"].replace(tzinfo=tz)
+        # A cartridge change is not in itself a site change (users skip site changes),
+        # so it counts only when the user says it does for them (#111).
+        infer_site = bool(self.config_entry and self.config_entry.data.get(CONF_SITE_CHANGE_FROM_CARTRIDGE, False))
+        if site_change := _last_site_change(cannula_fills, cartridge_fills, tubing_fills, infer=infer_site):
+            changed, source = site_change
+            data[TANDEM_SENSOR_KEY_LAST_SITE_CHANGE] = changed.replace(tzinfo=tz)
+            data[f"{TANDEM_SENSOR_KEY_LAST_SITE_CHANGE}_attributes"] = {"source": source}
         else:
             data[TANDEM_SENSOR_KEY_LAST_SITE_CHANGE] = UNAVAILABLE
 

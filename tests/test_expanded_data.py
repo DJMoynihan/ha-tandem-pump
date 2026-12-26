@@ -7,6 +7,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
+import pytest
 from freezegun import freeze_time
 
 from homeassistant.config_entries import ConfigEntryState
@@ -247,7 +248,7 @@ def _make_pump_events_data(pump_events: list[dict]) -> dict:
     }
 
 
-async def _setup_coordinator(hass: HomeAssistant, mock_data: dict):
+async def _setup_coordinator(hass: HomeAssistant, mock_data: dict, **entry_data: object):
     from custom_components.tandem import TandemCoordinator
 
     entry = MockConfigEntry(
@@ -259,6 +260,7 @@ async def _setup_coordinator(hass: HomeAssistant, mock_data: dict):
             "tandem_password": "testpassword",
             "tandem_region": "EU",
             "scan_interval": 300,
+            **entry_data,
         },
     )
     entry.add_to_hass(hass)
@@ -691,6 +693,56 @@ class TestNewEventSensors:
         coordinator = await _setup_coordinator(hass, data)
         assert coordinator.data[TANDEM_SENSOR_KEY_LAST_CARTRIDGE_CHANGE] is not UNAVAILABLE
         assert coordinator.data[TANDEM_SENSOR_KEY_LAST_SITE_CHANGE] is UNAVAILABLE
+
+    async def test_site_change_missed_without_a_cannula_fill_by_default(self, hass: HomeAssistant):
+        # Site changed again without the Fill Cannula step: only the older cannula fill shows.
+        events = [
+            _make_cgm_event(1, 120),
+            _make_cannula_event(2, minutes_ago=600),
+            _make_cartridge_event(3, 200.0, minutes_ago=60),
+            _make_tubing_event(4, minutes_ago=60),
+        ]
+        coordinator = await _setup_coordinator(hass, _make_pump_events_data(events))
+        key = TANDEM_SENSOR_KEY_LAST_SITE_CHANGE
+        assert coordinator.data[key] == BASE_TS - timedelta(minutes=600)
+        assert coordinator.data[f"{key}_attributes"] == {"source": "cannula_fill"}
+
+    @pytest.mark.parametrize(
+        ("cannula", "cartridge", "tubing", "expected"),
+        [
+            pytest.param(None, 60, 60, (60, "cartridge_and_tubing_fill"), id="load-without-cannula-fill"),
+            pytest.param(600, 60, 58, (58, "cartridge_and_tubing_fill"), id="newer-than-the-cannula-fill"),
+            pytest.param(56, 60, 60, (56, "cannula_fill"), id="cannula-fill-finishes-the-load"),
+            pytest.param(60, 60, 60, (60, "cannula_fill"), id="tie-prefers-cannula-fill"),
+            pytest.param(None, 60, None, None, id="cartridge-alone"),
+            pytest.param(None, None, 60, None, id="tubing-alone"),
+            pytest.param(None, 180, 60, None, id="tubing-filled-again-later"),
+        ],
+    )
+    async def test_site_change_from_cartridge_when_turned_on(
+        self,
+        hass: HomeAssistant,
+        cannula: int | None,
+        cartridge: int | None,
+        tubing: int | None,
+        expected: tuple[int, str] | None,
+    ):
+        events = [_make_cgm_event(1, 120)]
+        if cannula is not None:
+            events.append(_make_cannula_event(2, minutes_ago=cannula))
+        if cartridge is not None:
+            events.append(_make_cartridge_event(3, 200.0, minutes_ago=cartridge))
+        if tubing is not None:
+            events.append(_make_tubing_event(4, minutes_ago=tubing))
+        coordinator = await _setup_coordinator(hass, _make_pump_events_data(events), site_change_from_cartridge=True)
+        key = TANDEM_SENSOR_KEY_LAST_SITE_CHANGE
+        if expected is None:
+            assert coordinator.data[key] is UNAVAILABLE
+            assert f"{key}_attributes" not in coordinator.data
+        else:
+            minutes_ago, source = expected
+            assert coordinator.data[key] == BASE_TS - timedelta(minutes=minutes_ago)
+            assert coordinator.data[f"{key}_attributes"] == {"source": source}
 
     async def test_last_tubing_change(self, hass: HomeAssistant):
         events = [

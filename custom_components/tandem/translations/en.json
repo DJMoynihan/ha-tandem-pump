@@ -8,7 +8,11 @@
           "tandem_email": "Email address",
           "tandem_password": "Password",
           "tandem_region": "Region",
-          "scan_interval": "Scan interval (seconds)"
+          "scan_interval": "Scan interval (seconds)",
+          "site_change_from_cartridge": "Count a cartridge change as a site change"
+        },
+        "data_description": {
+          "site_change_from_cartridge": "Turn this on only if you always change the infusion site when you change the cartridge. Last site change then also counts a cartridge fill with a tubing fill, for changes where the pump logs no cannula fill."
         }
       },
       "reauth_confirm": {
@@ -18,14 +22,22 @@
           "tandem_email": "Email address",
           "tandem_password": "Password",
           "tandem_region": "Region",
-          "scan_interval": "Scan interval (seconds)"
+          "scan_interval": "Scan interval (seconds)",
+          "site_change_from_cartridge": "Count a cartridge change as a site change"
+        },
+        "data_description": {
+          "site_change_from_cartridge": "Turn this on only if you always change the infusion site when you change the cartridge. Last site change then also counts a cartridge fill with a tubing fill, for changes where the pump logs no cannula fill."
         }
       },
       "reconfigure": {
         "title": "Reconfigure integration",
         "description": "Update your integration settings. Authentication credentials are preserved from the original setup.",
         "data": {
-          "scan_interval": "Scan interval (seconds)"
+          "scan_interval": "Scan interval (seconds)",
+          "site_change_from_cartridge": "Count a cartridge change as a site change"
+        },
+        "data_description": {
+          "site_change_from_cartridge": "Turn this on only if you always change the infusion site when you change the cartridge. Last site change then also counts a cartridge fill with a tubing fill, for changes where the pump logs no cannula fill."
         }
       }
     },

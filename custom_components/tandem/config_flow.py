@@ -14,7 +14,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.httpx_client import get_async_client
 
-from .const import CONF_EMAIL, CONF_PASSWORD, CONF_REGION, DOMAIN, PLATFORM_TANDEM, PLATFORM_TYPE, SCAN_INTERVAL
+from .const import (
+    CONF_EMAIL,
+    CONF_PASSWORD,
+    CONF_REGION,
+    CONF_SITE_CHANGE_FROM_CARTRIDGE,
+    DOMAIN,
+    PLATFORM_TANDEM,
+    PLATFORM_TYPE,
+    SCAN_INTERVAL,
+)
 from .exceptions import TandemApiError, TandemAuthError
 from .tandem_api import TandemSourceClient
 
@@ -70,6 +79,8 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema[vol.Required(SCAN_INTERVAL, description={"suggested_value": defaults.get(SCAN_INTERVAL, 300)})] = (
             vol.All(vol.Coerce(int), vol.Range(min=60, max=900))
         )
+        site_default = defaults.get(CONF_SITE_CHANGE_FROM_CARTRIDGE, False)
+        schema[vol.Required(CONF_SITE_CHANGE_FROM_CARTRIDGE, default=site_default)] = bool
         return vol.Schema(schema)
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
